@@ -1,0 +1,23 @@
+{
+  "name": "home-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node --env-file=.env dist/src/main.js",
+    "mcp": "node dist/src/mcp.js",
+    "test": "tsc && node --test --test-force-exit --test-timeout=30000 dist/test/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
+}

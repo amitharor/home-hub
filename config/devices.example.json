@@ -1,0 +1,8 @@
+{
+  "Playroom Motion Sensor": {
+    "room": "Playroom",
+    "batteryType": "CR2450",
+    "manual": "https://example.com/manual.pdf",
+    "notes": "Replaced on ..."
+  }
+}

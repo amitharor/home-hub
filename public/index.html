@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home hub</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 17px/1.45 system-ui, sans-serif; max-width: 62rem; margin: 0 auto; padding: 1rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: .45rem .5rem .45rem 0; border-bottom: 1px solid #8885; vertical-align: top; }
+  .scroll { overflow-x: auto; }
+  input, button { font: inherit; padding: .35rem .6rem; }
+</style>
+<h1>Home hub</h1>
+<p><span id="updated">Loading</span> <button id="refresh">Check now</button></p>
+<h2>Needs attention</h2><ul id="alerts"></ul>
+<h2>Electricity</h2><p id="rate"></p><ul id="next"></ul>
+<h2>Charging</h2><div class="scroll"><table id="chargers"></table></div>
+<h2>Energy used</h2><div class="scroll"><table id="usage"></table></div>
+<h2>Devices</h2><p><input id="search" type="search" placeholder="Search devices" aria-label="Search devices"></p>
+<div class="scroll"><table id="devices"></table></div>
+<script>
+const $ = id => document.getElementById(id);
+let data;
+const when = iso => new Date(iso).toLocaleString("en-CA", { timeZone: "America/Toronto", weekday: "short", hour: "numeric", minute: "2-digit" });
+// Text is always set with textContent, so a device name can never run as HTML.
+function el(tag, content) { const node = document.createElement(tag); if (content instanceof Node) node.append(content); else node.textContent = content; return node; }
+function list(id, items, empty) { $(id).replaceChildren(...(items.length ? items : [empty]).filter(Boolean).map(t => el("li", t))); }
+function table(id, head, rows) {
+  const row = (tag, cells) => { const tr = el("tr", ""); cells.forEach(c => tr.append(el(tag, c))); return tr; };
+  $(id).replaceChildren(row("th", head), ...rows.map(cells => row("td", cells)));
+}
+function manual(url) {
+  if (!/^https?:\/\//.test(url || "")) return "";
+  const a = el("a", "Manual"); a.href = url; a.target = "_blank"; a.rel = "noreferrer"; return a;
+}
+function drawDevices() {
+  const want = $("search").value.toLowerCase();
+  const rows = data.devices.filter(d => JSON.stringify(d).toLowerCase().includes(want))
+    .sort((a, b) => (a.battery ?? 999) - (b.battery ?? 999) || a.name.localeCompare(b.name));
+  table("devices", ["Device", "Room", "Type", "Battery", "Battery type", "Maker and model", "Firmware", "Info"],
+    rows.map(d => [d.name, d.room ?? "", d.type, d.battery === null ? "" : d.battery + "%", d.batteryType ?? "", [d.maker, d.model].filter(Boolean).join(" "), d.firmware, manual(d.manual)]));
+}
+function draw(next) {
+  data = next;
+  $("updated").textContent = data.updated ? "Checked " + when(data.updated) : "First check in progress";
+  list("alerts", data.alerts.map(a => a.message + " (since " + when(a.since) + ")"), "Nothing right now");
+  $("rate").textContent = `${data.rate.label}: ${data.rate.cents}¢ per kWh (energy only)`;
+  list("next", data.rate.next.map(r => `${when(r.from)}: ${r.label}, ${r.cents}¢`));
+  table("chargers", ["Charger", "State", "Amps", "kW", "This session"],
+    data.chargers.map(c => [c.name, c.state, String(c.amps), String(c.kw), c.sessionKwh.toFixed(1) + " kWh"]));
+  const rows = [["Last 24 hours", data.last24h], ["Last 30 days", data.last30d]]
+    .flatMap(([label, items]) => items.map(u => [label, u.charger, u.kwh + " kWh", "$" + u.dollars.toFixed(2)]));
+  table("usage", ["Period", "Charger", "Energy", "Cost"], rows);
+  drawDevices();
+}
+async function load(path = "/api/snapshot", options) {
+  try { const r = await fetch(path, options); if (!r.ok) throw new Error(); draw(await r.json()); }
+  catch { $("updated").textContent = "Can't reach the hub. Is it still running?"; }
+}
+$("refresh").onclick = () => load("/api/refresh", { method: "POST" });
+$("search").oninput = () => data && drawDevices();
+load(); setInterval(load, 15000);
+</script>
+</html>

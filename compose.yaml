@@ -1,0 +1,20 @@
+# Synology Container Manager: create a Project from the folder holding this file and your .env.
+services:
+  hub:
+    image: ghcr.io/${GHCR_OWNER:?set GHCR_OWNER in .env}/home-hub:latest
+    env_file: .env
+    ports:
+      - "4680:4680"   # home network access
+    volumes:
+      - history:/app/data
+      - ./config:/app/config:ro
+    restart: unless-stopped
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on: [hub]
+    restart: unless-stopped
+volumes:
+  history:
