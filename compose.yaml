@@ -2,6 +2,7 @@
 services:
   hub:
     image: ghcr.io/amitharor/home-hub:latest
+    pull_policy: always
     env_file: .env
     volumes:
       - history:/app/data

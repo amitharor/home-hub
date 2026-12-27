@@ -77,6 +77,7 @@ test("readings become devices, alerts, energy cost and a protected page", async 
   const home = `http://localhost:${port}`;
   const app = serve(hub, new Auth(home, "setup-code-123", new Store(":memory:")), new URL("../../public/", import.meta.url), key);
   await new Promise<void>(done => app.listen(port, "127.0.0.1", done));
+  assert.ok(app.keepAliveTimeout > 90_000, "must outlast the tunnel, or requests fail with 502");
   const post = (path: string, data: object, origin = home) =>
     fetch(home + path, { method: "POST", headers: { origin }, body: JSON.stringify(data) });
   assert.match(await (await fetch(home + "/")).text(), /Sign in with passkey/);

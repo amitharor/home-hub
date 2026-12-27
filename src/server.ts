@@ -24,7 +24,7 @@ export function serve(hub: Hub, auth: Auth, publicDir: URL, apiKey: string) {
     `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure}`;
   const page = (name: string) => readFileSync(new URL(name, publicDir), "utf8");
 
-  return createServer(async (request, response) => {
+  const server = createServer(async (request, response) => {
     const send = (status: number, type: string, content: string, cookies: string[] = []) => {
       response.writeHead(status, {
         "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff",
@@ -73,6 +73,10 @@ export function serve(hub: Hub, auth: Auth, publicDir: URL, apiKey: string) {
       send(url(request).startsWith("/auth/") ? 400 : 500, "text/plain", "That didn't work. Try again.");
     }
   });
+  // The tunnel keeps idle connections for 90 seconds. Node's default of 5 closes them first, which shows as a 502.
+  server.keepAliveTimeout = 120_000;
+  server.headersTimeout = 125_000;
+  return server;
 }
 
 const url = (request: IncomingMessage) => request.url ?? "";
