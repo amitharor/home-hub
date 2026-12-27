@@ -1,0 +1,34 @@
+name: Build iPhone app
+on:
+  push:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Logic checks
+        run: cd ios && swiftc HomeHub/Battery.swift Tests/main.swift -o /tmp/checks && /tmp/checks
+      - name: Build for the simulator
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/HomeHub.xcodeproj -scheme HomeHub -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/build CODE_SIGNING_ALLOWED=NO build
+      - name: Screens with invented devices
+        run: |
+          mkdir screens
+          id=$(xcrun simctl list devices available | grep -m1 -E 'iPhone 1[6-9] Pro \(' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" /tmp/build/Build/Products/Debug-iphonesimulator/HomeHub.app
+          for screen in levels detail buy settings; do
+            xcrun simctl launch --terminate-running-process "$id" world.amits.homehub -demo -screen $screen
+            sleep 8
+            xcrun simctl io "$id" screenshot --type=jpeg screens/$screen.jpg
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: screens

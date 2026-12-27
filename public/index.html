@@ -16,7 +16,7 @@
 <p id="note" role="status"></p>
 <h2>Needs attention</h2><ul id="alerts"></ul>
 <h2>Batteries from your phone</h2><p id="phone"></p>
-<p><button id="showkey">Show phone key</button> <button id="copykey" hidden>Copy</button> <code id="key"></code></p>
+<p><button id="connect">Connect the iPhone app</button></p>
 <h2>Electricity</h2><p id="rate"></p><ul id="next"></ul>
 <h2>Charging</h2><div class="scroll"><table id="chargers"></table></div>
 <h2>Energy used</h2><div class="scroll"><table id="usage"></table></div>
@@ -76,11 +76,12 @@ $("addkey").onclick = async () => {
     $("note").textContent = "Passkey added.";
   } catch (error) { $("note").textContent = error.name === "InvalidStateError" ? "This device already has a passkey." : "No passkey added."; }
 };
-$("showkey").onclick = async () => {
-  try { $("key").textContent = (await post("/api/phone-key")).key; $("copykey").hidden = false; }
-  catch { $("note").textContent = "Could not get the key."; }
+$("connect").onclick = async () => {
+  try {
+    const { key } = await post("/api/phone-key");
+    location.href = `homehub://pair?hub=${encodeURIComponent(location.origin)}&key=${encodeURIComponent(key)}`;
+  } catch (error) { $("note").textContent = error.message; }
 };
-$("copykey").onclick = async () => { await navigator.clipboard.writeText("Bearer " + $("key").textContent); $("note").textContent = "Copied. Paste it as the Authorization value."; };
 $("signout").onclick = async () => { await post("/auth/logout"); location.reload(); };
 $("search").oninput = () => data && drawDevices();
 load(); setInterval(load, 15000);

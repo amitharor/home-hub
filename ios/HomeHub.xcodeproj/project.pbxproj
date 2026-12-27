@@ -1,0 +1,18 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+AAA100000000000000000000 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = HomeHub.app; sourceTree = BUILT_PRODUCTS_DIR; };
+AAA200000000000000000000 = { isa = PBXFileSystemSynchronizedRootGroup; path = HomeHub; sourceTree = "<group>"; };
+AAB100000000000000000000 = { isa = PBXGroup; children = (AAA200000000000000000000, AAB200000000000000000000); sourceTree = "<group>"; };
+AAB200000000000000000000 = { isa = PBXGroup; children = (AAA100000000000000000000); name = Products; sourceTree = "<group>"; };
+AAC100000000000000000000 = { isa = PBXSourcesBuildPhase; files = (); };
+AAC200000000000000000000 = { isa = PBXResourcesBuildPhase; files = (); };
+AAC300000000000000000000 = { isa = PBXFrameworksBuildPhase; files = (); };
+AAD100000000000000000000 = { isa = PBXNativeTarget; buildConfigurationList = AAE200000000000000000000; buildPhases = (AAC100000000000000000000, AAC300000000000000000000, AAC200000000000000000000); fileSystemSynchronizedGroups = (AAA200000000000000000000); name = HomeHub; productName = HomeHub; productReference = AAA100000000000000000000; productType = "com.apple.product-type.application"; };
+AAD200000000000000000000 = { isa = PBXProject; buildConfigurationList = AAE100000000000000000000; mainGroup = AAB100000000000000000000; productRefGroup = AAB200000000000000000000; targets = (AAD100000000000000000000); preferredProjectObjectVersion = 77; };
+AAE100000000000000000000 = { isa = XCConfigurationList; buildConfigurations = (AAF100000000000000000000, AAF200000000000000000000); defaultConfigurationName = Release; };
+AAE200000000000000000000 = { isa = XCConfigurationList; buildConfigurations = (AAF300000000000000000000, AAF400000000000000000000); defaultConfigurationName = Release; };
+AAF100000000000000000000 = { isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; ONLY_ACTIVE_ARCH = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES; }; };
+AAF200000000000000000000 = { isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; }; };
+AAF300000000000000000000 = { isa = XCBuildConfiguration; name = Debug; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = world.amits.homehub; PRODUCT_NAME = "$(TARGET_NAME)"; INFOPLIST_FILE = Info.plist; CODE_SIGN_ENTITLEMENTS = HomeHub.entitlements; CODE_SIGN_STYLE = Automatic; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; TARGETED_DEVICE_FAMILY = 1; }; };
+AAF400000000000000000000 = { isa = XCBuildConfiguration; name = Release; buildSettings = { PRODUCT_BUNDLE_IDENTIFIER = world.amits.homehub; PRODUCT_NAME = "$(TARGET_NAME)"; INFOPLIST_FILE = Info.plist; CODE_SIGN_ENTITLEMENTS = HomeHub.entitlements; CODE_SIGN_STYLE = Automatic; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; TARGETED_DEVICE_FAMILY = 1; }; };
+}; rootObject = AAD200000000000000000000; }

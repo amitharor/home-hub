@@ -30,12 +30,11 @@ Push to `main`, then in Container Manager pull the new image and restart the pro
 Apple Home only devices, car battery levels, network health, delivery charges and tax.
 Electricity prices are in `src/rates.ts`; check them each 1 November.
 
-## Battery levels from your iPhone
+## iPhone app
 
-Homebridge cannot see accessories paired straight to Apple Home, so a shortcut sends their levels in.
+Homebridge cannot see accessories paired straight to Apple Home, so the app in `ios/` reads them with HomeKit.
 
-1. On the dashboard, click **Show phone key**, then **Copy**.
-2. In Shortcuts: get battery levels, then **Get Contents of URL** `https://<your hub>/api/batteries`,
-   method POST, header `Authorization` = the copied value, request body **File** = the battery text.
-3. One device per line, such as `Back Door Sensor: 9%`. The reply is a sentence you can show as a notification.
-4. Run it daily with a personal automation set to **Run Immediately**.
+1. Open `ios/HomeHub.xcodeproj` in Xcode, choose your team under Signing, and run it on your iPhone.
+2. On that iPhone, open the dashboard and tap **Connect the iPhone app**.
+
+Apple only lets apps read HomeKit while they are open, so alerts are also booked ahead from each battery's drain rate.
