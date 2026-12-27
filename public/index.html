@@ -12,13 +12,15 @@
   input, button { font: inherit; padding: .35rem .6rem; }
 </style>
 <h1>Home hub</h1>
-<p><span id="updated">Loading</span> <button id="refresh">Check now</button></p>
+<p><span id="updated">Loading</span> <button id="refresh">Check now</button> <button id="addkey">Add a passkey</button> <button id="signout">Sign out</button></p>
+<p id="note" role="status"></p>
 <h2>Needs attention</h2><ul id="alerts"></ul>
 <h2>Electricity</h2><p id="rate"></p><ul id="next"></ul>
 <h2>Charging</h2><div class="scroll"><table id="chargers"></table></div>
 <h2>Energy used</h2><div class="scroll"><table id="usage"></table></div>
 <h2>Devices</h2><p><input id="search" type="search" placeholder="Search devices" aria-label="Search devices"></p>
 <div class="scroll"><table id="devices"></table></div>
+<script src="/webauthn.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let data;
@@ -55,10 +57,23 @@ function draw(next) {
   drawDevices();
 }
 async function load(path = "/api/snapshot", options) {
-  try { const r = await fetch(path, options); if (!r.ok) throw new Error(); draw(await r.json()); }
+  try { const r = await fetch(path, options); if (r.status === 401) return location.reload(); if (!r.ok) throw new Error(); draw(await r.json()); }
   catch { $("updated").textContent = "Can't reach the hub. Is it still running?"; }
 }
 $("refresh").onclick = () => load("/api/refresh", { method: "POST" });
+async function post(path, data = {}) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+$("addkey").onclick = async () => {
+  try {
+    const optionsJSON = await post("/auth/register/options");
+    await post("/auth/register/verify", { response: await SimpleWebAuthnBrowser.startRegistration({ optionsJSON }) });
+    $("note").textContent = "Passkey added.";
+  } catch (error) { $("note").textContent = error.name === "InvalidStateError" ? "This device already has a passkey." : "No passkey added."; }
+};
+$("signout").onclick = async () => { await post("/auth/logout"); location.reload(); };
 $("search").oninput = () => data && drawDevices();
 load(); setInterval(load, 15000);
 </script>

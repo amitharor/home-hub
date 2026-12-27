@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { Auth } from "./auth.js";
 import { Homebridge } from "./homebridge.js";
 import { Hub, type Notes } from "./hub.js";
 import { serve } from "./server.js";
@@ -32,16 +33,18 @@ function notify(message: string) {
   execFile("osascript", ["-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "Home"', "-e", "end run", message], () => {});
 }
 
+const store = new Store(fileURLToPath(new URL("data/hub.db", root)));
 const hub = new Hub(
   { devices: () => bridge.devices(), chargers: () => Promise.all(connectors.map(([name, address]) => readCharger(name, address))), notes, notify },
-  new Store(fileURLToPath(new URL("data/hub.db", root))),
+  store,
   Number(env.LOW_BATTERY_PERCENT) || 20,
 );
 
-const host = env.HOST || "127.0.0.1";
+if (env.RESET_PASSKEYS === "1") { store.forgetPasskeys(); console.log("All passkeys removed. Unset RESET_PASSKEYS now."); }
 const port = Number(env.PORT) || 4680;
-serve(hub, new URL("public/index.html", root), host, env.DASHBOARD_PASSWORD ?? "").listen(port, host, () => {
-  console.log(`Home hub is running at http://localhost:${port}`);
+const auth = new Auth(env.PUBLIC_URL || `http://localhost:${port}`, env.SETUP_CODE ?? "", store);
+serve(hub, auth, new URL("public/", root), env.API_KEY ?? "").listen(port, env.HOST || "127.0.0.1", () => {
+  console.log(`Home hub is running at ${auth.origin}`);
 });
 const tick = () => hub.poll().catch(error => console.error(error));
 tick();

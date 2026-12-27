@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home hub</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 18px/1.45 system-ui, sans-serif; max-width: 26rem; margin: 15vh auto; padding: 1rem; }
+  button, input { font: inherit; padding: .7rem 1rem; width: 100%; box-sizing: border-box; margin-top: .6rem; }
+</style>
+<h1>Home hub</h1>
+<button id="signin">Sign in with passkey</button>
+<details>
+  <summary>First time setup</summary>
+  <input id="code" type="password" placeholder="Setup code" aria-label="Setup code">
+  <button id="create">Create my passkey</button>
+</details>
+<p id="message" role="alert"></p>
+<script src="/webauthn.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+async function post(path, data = {}) {
+  const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+async function run(work) {
+  $("message").textContent = "";
+  try { await work(); location.reload(); }
+  catch (error) { $("message").textContent = error.name === "NotAllowedError" ? "Cancelled." : error.message; }
+}
+$("signin").onclick = () => run(async () => {
+  const optionsJSON = await post("/auth/login/options");
+  await post("/auth/login/verify", { response: await SimpleWebAuthnBrowser.startAuthentication({ optionsJSON }) });
+});
+$("create").onclick = () => run(async () => {
+  const code = $("code").value;
+  const optionsJSON = await post("/auth/register/options", { code });
+  await post("/auth/register/verify", { code, response: await SimpleWebAuthnBrowser.startRegistration({ optionsJSON }) });
+});
+</script>
+</html>

@@ -1,50 +1,78 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
+import { fileURLToPath } from "node:url";
+import { Auth, AuthError, same, SESSION_DAYS } from "./auth.js";
 import type { Hub } from "./hub.js";
 
-const digest = (text: string) => createHash("sha256").update(text).digest();
+const library = fileURLToPath(new URL("index.umd.min.js", import.meta.resolve("@simplewebauthn/browser").replace(/esm\/index\.js$/, "dist/bundle/")));
 
-export function serve(hub: Hub, page: URL, host: string, password: string) {
-  const local = host === "127.0.0.1" || host === "localhost";
-  if (!local && password.length < 12) throw new Error("Set DASHBOARD_PASSWORD (12+ characters) before opening the dashboard to your network.");
-  const failures = new Map<string, { count: number; until: number }>();
+async function body(request: IncomingMessage): Promise<any> {
+  let text = "";
+  for await (const chunk of request) {
+    text += chunk;
+    if (text.length > 64_000) throw new AuthError("Too large", 413);
+  }
+  try { return text ? JSON.parse(text) : {}; } catch { throw new AuthError("Bad request"); }
+}
+
+const cookie = (request: IncomingMessage, name: string) =>
+  (request.headers.cookie ?? "").split(";").map(c => c.trim().split("=")).find(([key]) => key === name)?.[1] ?? "";
+
+export function serve(hub: Hub, auth: Auth, publicDir: URL, apiKey: string) {
+  const secure = auth.origin.startsWith("https:") ? "; Secure" : "";
+  const setCookie = (name: string, value: string, seconds: number) =>
+    `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure}`;
+  const page = (name: string) => readFileSync(new URL(name, publicDir), "utf8");
+
   return createServer(async (request, response) => {
-    const send = (status: number, type: string, body: string) => {
-      response.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      response.end(body);
+    const send = (status: number, type: string, content: string, cookies: string[] = []) => {
+      response.writeHead(status, {
+        "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY", "referrer-policy": "no-referrer",
+        ...(cookies.length ? { "set-cookie": cookies } : {}),
+      });
+      response.end(content);
     };
-    // On a local-only server, refuse other host names (blocks DNS rebinding).
-    if (local && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(request.headers.host ?? "")) return send(403, "text/plain", "Forbidden");
-    if (password) {
-      // Behind the Cloudflare tunnel every visitor arrives from one address, so use Cloudflare's header.
-      const who = String(request.headers["cf-connecting-ip"] ?? request.socket.remoteAddress);
-      const record = failures.get(who);
-      if (record && record.count >= 10 && record.until > Date.now()) return send(429, "text/plain", "Too many wrong passwords. Try again in 15 minutes.");
-      const [, encoded = ""] = (request.headers.authorization ?? "").split(" ");
-      const given = Buffer.from(encoded, "base64").toString().split(":").slice(1).join(":");
-      if (!timingSafeEqual(digest(given), digest(password))) {
-        if (request.headers.authorization) {
-          if (failures.size > 10_000) failures.clear();
-          const count = record && record.until > Date.now() ? record.count + 1 : 1;
-          failures.set(who, { count, until: Date.now() + 15 * 60_000 });
-        }
-        response.writeHead(401, { "www-authenticate": 'Basic realm="Home hub"' });
-        return response.end();
-      }
-    }
-    failures.delete(String(request.headers["cf-connecting-ip"] ?? request.socket.remoteAddress));
+    const json = (value: unknown, cookies?: string[]) => send(200, "application/json", JSON.stringify(value), cookies);
     try {
-      if (request.url === "/" && request.method === "GET") return send(200, "text/html; charset=utf-8", readFileSync(page, "utf8"));
-      if (request.url === "/api/snapshot" && request.method === "GET") return send(200, "application/json", JSON.stringify(hub.snapshot()));
-      if (request.url === "/api/refresh" && request.method === "POST") {
+      // Only answer to our own host name (blocks DNS rebinding).
+      if (request.headers.host !== new URL(auth.origin).host) return send(403, "text/plain", "Forbidden");
+      const session = cookie(request, "session");
+      const signedIn = auth.signedIn(session);
+      const { method, url } = request;
+
+      if (method === "GET" && url === "/") return send(200, "text/html; charset=utf-8", page(signedIn ? "index.html" : "login.html"));
+      if (method === "GET" && url === "/webauthn.js") return send(200, "text/javascript", readFileSync(library, "utf8"));
+      if (method === "GET" && url === "/api/snapshot") {
+        const [scheme, key = ""] = (request.headers.authorization ?? "").split(" ");
+        const byKey = apiKey.length >= 32 && scheme === "Bearer" && same(key, apiKey);
+        return signedIn || byKey ? json(hub.snapshot()) : send(401, "text/plain", "Sign in first");
+      }
+      if (method !== "POST") return send(404, "text/plain", "Not found");
+      if (request.headers.origin !== auth.origin) return send(403, "text/plain", "Forbidden");
+
+      const input = await body(request);
+      const flow = cookie(request, "flow");
+      const startFlow = (result: { options: unknown; flow: string }) => json(result.options, [setCookie("flow", result.flow, 300)]);
+      const startSession = (token: string) => json({ ok: true }, [setCookie("session", token, SESSION_DAYS * 86_400), setCookie("flow", "", 0)]);
+
+      if (url === "/auth/register/options") return startFlow(await auth.registerOptions(signedIn, String(input.code ?? "")));
+      if (url === "/auth/register/verify") return startSession(await auth.register(signedIn, String(input.code ?? ""), flow, input.response));
+      if (url === "/auth/login/options") return startFlow(await auth.loginOptions());
+      if (url === "/auth/login/verify") return startSession(await auth.login(flow, input.response));
+      if (url === "/auth/logout") { auth.signOut(session); return json({ ok: true }, [setCookie("session", "", 0)]); }
+      if (url === "/api/refresh") {
+        if (!signedIn) return send(401, "text/plain", "Sign in first");
         await hub.poll();
-        return send(200, "application/json", JSON.stringify(hub.snapshot()));
+        return json(hub.snapshot());
       }
       send(404, "text/plain", "Not found");
     } catch (error) {
+      if (error instanceof AuthError) return send(error.status, "text/plain", error.message);
       console.error(error);
-      send(500, "text/plain", "Something went wrong. See the terminal.");
+      send(url(request).startsWith("/auth/") ? 400 : 500, "text/plain", "That didn't work. Try again.");
     }
   });
 }
+
+const url = (request: IncomingMessage) => request.url ?? "";

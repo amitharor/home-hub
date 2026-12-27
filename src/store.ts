@@ -11,9 +11,29 @@ export class Store {
       CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT, last_seen TEXT);
       CREATE TABLE IF NOT EXISTS meters (charger TEXT PRIMARY KEY, session_kwh REAL);
       CREATE TABLE IF NOT EXISTS energy (at TEXT, charger TEXT, kwh REAL, cents REAL);
+      CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, public_key BLOB, counter INTEGER);
+      CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, expires TEXT);
       CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, message TEXT, since TEXT);
     `);
   }
+
+  passkeys() {
+    return this.db.prepare("SELECT id, public_key AS publicKey, counter FROM passkeys").all() as
+      { id: string; publicKey: Uint8Array; counter: number }[];
+  }
+  addPasskey(id: string, publicKey: Uint8Array, counter: number) {
+    this.db.prepare("INSERT OR REPLACE INTO passkeys VALUES (?, ?, ?)").run(id, publicKey, counter);
+  }
+  setCounter(id: string, counter: number) { this.db.prepare("UPDATE passkeys SET counter = ? WHERE id = ?").run(counter, id); }
+  forgetPasskeys() { this.db.exec("DELETE FROM passkeys; DELETE FROM sessions;"); }
+  addSession(hash: string, expires: Date) {
+    this.db.prepare("DELETE FROM sessions WHERE expires < ?").run(new Date().toISOString());
+    this.db.prepare("INSERT INTO sessions VALUES (?, ?)").run(hash, expires.toISOString());
+  }
+  hasSession(hash: string, now: Date) {
+    return Boolean(this.db.prepare("SELECT 1 FROM sessions WHERE hash = ? AND expires > ?").get(hash, now.toISOString()));
+  }
+  endSession(hash: string) { this.db.prepare("DELETE FROM sessions WHERE hash = ?").run(hash); }
 
   seen(id: string, name: string, at: Date) {
     this.db.prepare("INSERT INTO devices VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen")

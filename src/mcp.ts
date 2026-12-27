@@ -5,12 +5,10 @@ import { z } from "zod";
 import type { Snapshot } from "./hub.js";
 
 const url = process.env.HUB_URL ?? "http://localhost:4680";
-const password = process.env.DASHBOARD_PASSWORD;
+const key = process.env.API_KEY ?? "";
 
 async function snapshot(): Promise<Snapshot> {
-  const headers: Record<string, string> = password ? { authorization: `Basic ${Buffer.from(`hub:${password}`).toString("base64")}` } : {};
-  const { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret } = process.env;
-  if (id && secret) Object.assign(headers, { "cf-access-client-id": id, "cf-access-client-secret": secret });
+  const headers: Record<string, string> = { authorization: `Bearer ${key}` };
   const response = await fetch(`${url}/api/snapshot`, { headers, signal: AbortSignal.timeout(10_000) })
     .catch(() => { throw new Error(`The home hub is not running at ${url}. Check that the container is running.`); });
   if (!response.ok) throw new Error(`The home hub returned HTTP ${response.status}`);
