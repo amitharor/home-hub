@@ -4,7 +4,7 @@ on:
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: macos-26
@@ -28,7 +28,10 @@ jobs:
             sleep 8
             xcrun simctl io "$id" screenshot --type=jpeg screens/$screen.jpg
           done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screens
-          path: screens
+      - name: Keep the screens on their own branch
+        run: |
+          cd screens
+          git init -q -b screens
+          git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screens with invented devices"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" screens
