@@ -89,5 +89,15 @@ test("readings become devices, alerts, energy cost and a protected page", async 
   assert.equal((await post("/auth/register/options", { code: "setup-code-123" })).status, 200);
   for (let i = 0; i < 10; i++) assert.equal((await post("/auth/register/options", { code: "no" })).status, 403);
   assert.equal((await post("/auth/register/options", { code: "setup-code-123" })).status, 429);
+  assert.equal((await post("/api/phone-key", {})).status, 401);
+  const phoneKey = hub.phoneKey(() => "p".repeat(43));
+  const sendBatteries = (bearer: string, text: string) =>
+    fetch(home + "/api/batteries", { method: "POST", headers: { authorization: `Bearer ${bearer}` }, body: text });
+  assert.equal((await sendBatteries("wrong", "Door: 5%")).status, 401);
+  assert.equal(await (await sendBatteries(phoneKey, "Back Door Sensor: 9%\nLeak Sensor, 80\nSensor 2")).text(),
+    "Low batteries: Back Door Sensor 9%. 1 lines could not be read.");
+  assert.ok(hub.snapshot().alerts.some(a => a.message === "Back Door Sensor: battery 9%"));
+  assert.equal(hub.snapshot().phone.count, 2);
+  assert.equal((await fetch(home + "/api/snapshot", { headers: { authorization: `Bearer ${phoneKey}` } })).status, 401, "phone key cannot read");
   app.close(); fake.close();
 });

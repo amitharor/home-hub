@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -6,12 +7,17 @@ import type { Hub } from "./hub.js";
 
 const library = fileURLToPath(new URL("index.umd.min.js", import.meta.resolve("@simplewebauthn/browser").replace(/esm\/index\.js$/, "dist/bundle/")));
 
-async function body(request: IncomingMessage): Promise<any> {
+async function read(request: IncomingMessage) {
   let text = "";
   for await (const chunk of request) {
     text += chunk;
     if (text.length > 64_000) throw new AuthError("Too large", 413);
   }
+  return text;
+}
+
+async function body(request: IncomingMessage): Promise<any> {
+  const text = await read(request);
   try { return text ? JSON.parse(text) : {}; } catch { throw new AuthError("Bad request"); }
 }
 
@@ -49,6 +55,12 @@ export function serve(hub: Hub, auth: Auth, publicDir: URL, apiKey: string) {
         return signedIn || byKey ? json(hub.snapshot()) : send(401, "text/plain", "Sign in first");
       }
       if (method !== "POST") return send(404, "text/plain", "Not found");
+      // Called by a shortcut, which sends no Origin. Its key can only add battery readings.
+      if (url === "/api/batteries") {
+        const [scheme, key = ""] = (request.headers.authorization ?? "").split(" ");
+        if (scheme !== "Bearer" || !hub.hasPhoneKey(expected => same(key, expected))) return send(401, "text/plain", "Wrong phone key.");
+        return send(200, "text/plain; charset=utf-8", await hub.receive(await read(request)));
+      }
       if (request.headers.origin !== auth.origin) return send(403, "text/plain", "Forbidden");
 
       const input = await body(request);
@@ -61,6 +73,10 @@ export function serve(hub: Hub, auth: Auth, publicDir: URL, apiKey: string) {
       if (url === "/auth/login/options") return startFlow(await auth.loginOptions());
       if (url === "/auth/login/verify") return startSession(await auth.login(flow, input.response));
       if (url === "/auth/logout") { auth.signOut(session); return json({ ok: true }, [setCookie("session", "", 0)]); }
+      if (url === "/api/phone-key") {
+        if (!signedIn) return send(401, "text/plain", "Sign in first");
+        return json({ key: hub.phoneKey(() => randomBytes(32).toString("base64url")) });
+      }
       if (url === "/api/refresh") {
         if (!signedIn) return send(401, "text/plain", "Sign in first");
         await hub.poll();

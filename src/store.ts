@@ -14,6 +14,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, public_key BLOB, counter INTEGER);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, expires TEXT);
       CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, message TEXT, since TEXT);
+      CREATE TABLE IF NOT EXISTS readings (name TEXT PRIMARY KEY, level INTEGER, at TEXT);
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
     `);
   }
 
@@ -34,6 +36,22 @@ export class Store {
     return Boolean(this.db.prepare("SELECT 1 FROM sessions WHERE hash = ? AND expires > ?").get(hash, now.toISOString()));
   }
   endSession(hash: string) { this.db.prepare("DELETE FROM sessions WHERE hash = ?").run(hash); }
+
+  setting(key: string) {
+    return (this.db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? "";
+  }
+  setSetting(key: string, value: string) { this.db.prepare("INSERT OR REPLACE INTO settings VALUES (?, ?)").run(key, value); }
+
+  saveReadings(items: { name: string; level: number }[], at: Date) {
+    const save = this.db.prepare("INSERT OR REPLACE INTO readings VALUES (?, ?, ?)");
+    for (const { name, level } of items) save.run(name, level, at.toISOString());
+  }
+  // A device the phone has not reported for a week is treated as removed.
+  readings(now: Date) {
+    this.db.prepare("DELETE FROM readings WHERE at < ?").run(new Date(now.getTime() - 7 * 86_400_000).toISOString());
+    return this.db.prepare("SELECT name, level, at FROM readings ORDER BY level, name").all().map(row => ({ ...row })) as
+      { name: string; level: number; at: string }[];
+  }
 
   seen(id: string, name: string, at: Date) {
     this.db.prepare("INSERT INTO devices VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen")
