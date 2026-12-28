@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 
 struct RootView: View {
-    @StateObject private var store = Store()
+    @ObservedObject private var store = Store.shared
     @Environment(\.scenePhase) private var phase
     @State private var pairing: (URL, String)?
     @State private var asking = false
@@ -35,7 +35,10 @@ struct RootView: View {
                 await store.refresh()
             }
         }
-        .onChange(of: phase) { _, new in if new == .active { Task { await store.refresh() } } }
+        .onChange(of: phase) { _, new in
+            if new == .active { Task { await store.refresh() } }
+            if new == .background { BackgroundRefresh.schedule() }
+        }
         .onOpenURL { url in
             if let found = Hub.parse(url) { pairing = found; asking = true }
         }
@@ -245,12 +248,12 @@ struct SettingsView: View {
                 Stepper("Warn at \(store.threshold)%", value: $store.threshold, in: 5...50, step: 5)
             }
             Section("Let your home watch") {
-                Text("Your HomePod or Apple TV checks every battery around the clock and runs a scene at \(store.threshold)% or lower.")
+                Text("Your HomePod or Apple TV checks every battery around the clock and one automation runs your scene when any of them reaches \(store.threshold)%.")
                 Picker("Scene to run", selection: $store.scene) {
                     Text("Choose").tag("")
                     ForEach(store.scenes, id: \.self) { Text($0).tag($0) }
                 }
-                Button(store.settingUp ? "Setting up" : store.watching > 0 ? "Update the automations" : "Start watching") {
+                Button(store.settingUp ? "Setting up" : store.watching > 0 ? "Update the automation" : "Start watching") {
                     Task { await store.watch() }
                 }
                 .disabled(store.scene.isEmpty || store.settingUp)
@@ -274,7 +277,7 @@ struct SettingsView: View {
                 }
             }
             Section("Good to know") {
-                Text("Apple only lets apps read your home while they are open. Levels and history update then. The automations above keep working without it.")
+                Text("Levels update when you open the app, and now and then in the background when iOS allows. The automation above does not depend on either.")
             }
         }
         .scrollContentBackground(.hidden)

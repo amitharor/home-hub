@@ -2,6 +2,7 @@ import SwiftUI
 
 @MainActor
 final class Store: ObservableObject {
+    static let shared = Store()
     @Published private(set) var batteries: [Battery] = []
     @Published private(set) var reading = false
     @Published private(set) var denied = false
@@ -48,7 +49,8 @@ final class Store: ObservableObject {
         defer { reading = false }
         denied = home.denied
         let now = Date.now
-        let found = await home.read()
+        let background = UIApplication.shared.applicationState == .background
+        let found = await home.read(background: background)
         scenes = home.sceneNames
         watching = home.watching
         guard !found.isEmpty else { return }
@@ -62,8 +64,8 @@ final class Store: ObservableObject {
             if battery.cell.isEmpty, let guess = Cells.guess(maker: item.maker, model: item.model, name: item.name) {
                 (battery.cell, battery.count) = guess
             }
-            // A silent accessory only has an old cached value, so do not record it.
-            if item.answering, let level = item.level { battery.record(level, at: now) }
+            // Record real reads, and in the background any change HomeKit has noticed.
+            if let level = item.level, item.fresh || (background && level != battery.level) { battery.record(level, at: now) }
             else if battery.level == nil { battery.level = item.level }
             return battery
         }
@@ -71,6 +73,15 @@ final class Store: ObservableObject {
         save()
         await Alerts.schedule(batteries, threshold: threshold, now: now)
         if Hub.key != nil { sentToHub = await Hub.send(hubReport(batteries)) }
+    }
+
+    /// Run by iOS from time to time, or by a Shortcuts automation. HomeKit may only give its last known values.
+    func backgroundRefresh() async {
+        guard !demo else { return }
+        home.start()
+        for _ in 0..<40 where !home.ready { try? await Task.sleep(for: .milliseconds(250)) }
+        while reading { try? await Task.sleep(for: .milliseconds(250)) }
+        await refresh()
     }
 
     func watch() async {

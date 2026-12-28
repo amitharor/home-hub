@@ -37,7 +37,8 @@ Homebridge cannot see accessories paired straight to Apple Home, so the app in `
 1. Open `ios/HomeHub.xcodeproj` in Xcode, choose your team under Signing, and run it on your iPhone.
 2. On that iPhone, open the dashboard and tap **Connect the iPhone app**.
 
-Apple only lets apps read HomeKit while they are open, so alerts are also booked ahead from each battery's drain rate.
+The app reads when open, and in the background when iOS allows (HomeKit may then only give its last known values).
+It also offers a **Refresh batteries** Shortcuts action, and books alerts ahead from each battery's drain rate.
 
-In Settings, **Start watching** makes one Apple Home automation per battery that runs a scene of your choice at the
-threshold. These run on your HomePod or Apple TV, so the app does not need to be open.
+In Settings, **Start watching** makes one Apple Home automation covering every battery, which runs a scene of your
+choice at the threshold. It runs on your HomePod or Apple TV, so the app does not need to be open.
