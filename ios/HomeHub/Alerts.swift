@@ -16,13 +16,14 @@ enum Alerts {
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
         }
 
+        let names = labels(batteries)
         var told = Set(UserDefaults.standard.stringArray(forKey: "told") ?? [])
         var stillLow = Set<String>()
         for battery in batteries where battery.isLow(threshold: threshold) {
             stillLow.insert(battery.id)
             if !told.contains(battery.id) {
                 let level = battery.level.map { "\($0)%" } ?? "Low"
-                await book("low-\(battery.id)", "\(battery.name) needs a battery", "\(level) \(battery.cell)", after: 1)
+                await book("low-\(battery.id)", "\(names[battery.id] ?? battery.name) needs a battery", "\(level) \(battery.cell)", after: 1)
             }
         }
         told = stillLow
@@ -32,7 +33,7 @@ enum Alerts {
         let upcoming = batteries.compactMap { battery in battery.dueDate(threshold: threshold).map { (battery, $0) } }
             .sorted { $0.1 < $1.1 }.prefix(50)
         for (battery, date) in upcoming {
-            await book("due-\(battery.id)", "\(battery.name) should be running low",
+            await book("due-\(battery.id)", "\(names[battery.id] ?? battery.name) should be running low",
                        "Estimated from how fast it drains. Open to check. \(battery.cell)", after: date.timeIntervalSince(now))
         }
         await book("stale", "Time to check your batteries", "It has been a week since the last reading.", after: 7 * 86_400)

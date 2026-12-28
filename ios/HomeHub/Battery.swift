@@ -70,7 +70,7 @@ struct Battery: Codable, Identifiable, Hashable {
 }
 
 enum Cells {
-    static let all = ["CR2032", "CR2450", "CR2477", "CR123A", "CR1632", "CR2", "AA", "AAA", "ER14250", "9V", "Built in"]
+    static let all = ["CR2032", "CR2450", "CR2477", "CR123A", "CR1632", "CR2", "AA", "AAA", "ER14250", "9V", "Rechargeable", "Built in"]
 
     /// A guess from the maker and model. The person confirms it in the app.
     static func guess(maker: String, model: String, name: String) -> (String, Int)? {
@@ -82,11 +82,28 @@ enum Cells {
     }
 }
 
+/// A name for every battery that tells it apart. Accessories often share one, such as "Shade".
+func labels(_ batteries: [Battery]) -> [String: String] {
+    let shared = Dictionary(grouping: batteries, by: { $0.name.lowercased() }).filter { $0.value.count > 1 }
+    var used = Set<String>()
+    var result: [String: String] = [:]
+    for battery in batteries.sorted(by: { $0.id < $1.id }) {
+        var base = battery.name.replacingOccurrences(of: "\n", with: " ")
+        if shared[battery.name.lowercased()] != nil, !battery.room.isEmpty { base = "\(battery.room) \(base)" }
+        var label = base
+        var number = 2
+        while used.contains(label.lowercased()) { label = "\(base) \(number)"; number += 1 }
+        used.insert(label.lowercased())
+        result[battery.id] = label
+    }
+    return result
+}
+
 /// Lines such as "Back Door: 9%", which is what the hub accepts.
 func hubReport(_ batteries: [Battery]) -> String {
-    batteries.compactMap { battery in
+    let names = labels(batteries)
+    return batteries.compactMap { battery in
         guard battery.answering, let level = battery.level else { return nil }
-        let name = battery.name.replacingOccurrences(of: "\n", with: " ")
-        return "\(name): \(level)%"
+        return "\(names[battery.id] ?? battery.name): \(level)%"
     }.joined(separator: "\n")
 }

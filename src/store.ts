@@ -42,7 +42,9 @@ export class Store {
   }
   setSetting(key: string, value: string) { this.db.prepare("INSERT OR REPLACE INTO settings VALUES (?, ?)").run(key, value); }
 
+  // The phone always sends its whole list, so it replaces what was there.
   saveReadings(items: { name: string; level: number }[], at: Date) {
+    if (items.length) this.db.exec("DELETE FROM readings");
     const save = this.db.prepare("INSERT OR REPLACE INTO readings VALUES (?, ?, ?)");
     for (const { name, level } of items) save.run(name, level, at.toISOString());
   }

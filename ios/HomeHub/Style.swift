@@ -29,7 +29,8 @@ extension Battery {
     func outlook(threshold: Int) -> String {
         if !answering { return "Not answering. It may already be dead." }
         if charging { return "Charging" }
-        if isLow(threshold: threshold) { return rechargeable ? "Charge it now" : "Replace it now" }
+        if level == nil && !lowFlag { return "Reports no level. Only says when it is low." }
+        if isLow(threshold: threshold) { return rechargeable || cell == "Rechargeable" ? "Charge it now" : "Replace it now" }
         if let due = dueDate(threshold: threshold) {
             let days = max(0, Int(due.timeIntervalSinceNow / 86_400))
             return days > 60 ? "About \(days / 30) months left" : "About \(days) days left"

@@ -98,6 +98,8 @@ test("readings become devices, alerts, energy cost and a protected page", async 
     "Low batteries: Back Door Sensor 9%. 1 lines could not be read.");
   assert.ok(hub.snapshot().alerts.some(a => a.message === "Back Door Sensor: battery 9%"));
   assert.equal(hub.snapshot().phone.count, 2);
+  await sendBatteries(phoneKey, "Back Door Sensor: 9%\nKitchen Shade: 97%");
+  assert.ok(!hub.snapshot().devices.some(d => d.name === "Leak Sensor"), "a new list replaces the old one");
   assert.equal((await fetch(home + "/api/snapshot", { headers: { authorization: `Bearer ${phoneKey}` } })).status, 401, "phone key cannot read");
   app.close(); fake.close();
 });

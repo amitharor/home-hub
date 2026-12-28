@@ -168,7 +168,7 @@ struct DetailView: View {
                     store.update(next)
                     Task { await store.refresh() }
                 } label: {
-                    Text(item.rechargeable ? "I charged it" : "I replaced it")
+                    Text(item.rechargeable || item.cell == "Rechargeable" ? "I charged it" : "I replaced it")
                         .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 16)
                         .background(Color.ink).foregroundStyle(Color.paper)
                 }
@@ -211,7 +211,8 @@ struct ShoppingView: View {
     @ObservedObject var store: Store
 
     var body: some View {
-        let due = store.batteries.filter { !$0.rechargeable && $0.cell != "Built in" && $0.dueSoon(threshold: store.threshold, now: .now) }
+        let due = store.batteries.filter { !$0.rechargeable && $0.cell != "Built in" && $0.cell != "Rechargeable" && $0.dueSoon(threshold: store.threshold, now: .now) }
+        let names = labels(store.batteries)
         let groups = Dictionary(grouping: due, by: \.cell).sorted { $0.key < $1.key }
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
@@ -225,7 +226,7 @@ struct ShoppingView: View {
                         Text("\(items.reduce(0) { $0 + $1.count })").font(.wide(56)).frame(minWidth: 72, alignment: .leading)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(cell.isEmpty ? "Type not set" : cell).font(.title.weight(.bold))
-                            Text(items.map(\.name).joined(separator: ", ")).foregroundStyle(Color.soft)
+                            Text(items.map { names[$0.id] ?? $0.name }.joined(separator: ", ")).foregroundStyle(Color.soft)
                         }
                     }
                 }

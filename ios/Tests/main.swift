@@ -25,5 +25,10 @@ check(hubReport([battery]) == "Back Door: 9%", "report line")
 battery.answering = false
 check(hubReport([battery]) == "" && battery.needsAttention(threshold: 20), "silent devices are flagged, not reported")
 
+var kitchen = Battery(id: "a", name: "Shade", room: "Kitchen"); kitchen.level = 97
+var office = Battery(id: "b", name: "Shade", room: "Office"); office.level = 100
+var second = Battery(id: "c", name: "Shade", room: "Office"); second.level = 50
+check(hubReport([kitchen, office, second]) == "Kitchen Shade: 97%\nOffice Shade: 100%\nOffice Shade 2: 50%", "shared names are told apart")
+
 print(failures == 0 ? "All checks passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)
