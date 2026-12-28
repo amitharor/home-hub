@@ -3,7 +3,7 @@ import HomeKit
 /// Reads every accessory that has a battery. HomeKit only allows this while the app is open.
 @MainActor
 final class HomeReader: NSObject, HMHomeManagerDelegate {
-    private var manager: HMHomeManager?
+    private(set) var manager: HMHomeManager?
     var onHomes: (() -> Void)?
     private(set) var ready = false
 

@@ -7,14 +7,20 @@ final class Store: ObservableObject {
     @Published private(set) var denied = false
     @Published private(set) var lastRead: Date?
     @Published var sentToHub: Bool?
+    @Published private(set) var scenes: [String] = []
+    @Published private(set) var watching = 0
+    @Published private(set) var watchNote = ""
+    @Published private(set) var settingUp = false
     @AppStorage("threshold") var threshold = 20
+    @AppStorage("scene") var scene = ""
+    @AppStorage("stayAwake") var stayAwake = false
 
     let demo = ProcessInfo.processInfo.arguments.contains("-demo")
     private let home = HomeReader()
     private let file = URL.applicationSupportDirectory.appending(path: "batteries.json")
 
     init() {
-        if demo { batteries = Demo.batteries; lastRead = .now; return }
+        if demo { batteries = Demo.batteries; lastRead = .now; scenes = ["Low battery light"]; return }
         if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([Battery].self, from: data) {
             batteries = saved
         }
@@ -43,6 +49,8 @@ final class Store: ObservableObject {
         denied = home.denied
         let now = Date.now
         let found = await home.read()
+        scenes = home.sceneNames
+        watching = home.watching
         guard !found.isEmpty else { return }
         let old = Dictionary(batteries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         batteries = found.map { item in
@@ -63,6 +71,25 @@ final class Store: ObservableObject {
         save()
         await Alerts.schedule(batteries, threshold: threshold, now: now)
         if Hub.key != nil { sentToHub = await Hub.send(hubReport(batteries)) }
+    }
+
+    func watch() async {
+        guard !demo, !scene.isEmpty, !settingUp else { return }
+        settingUp = true
+        defer { settingUp = false }
+        do {
+            let result = try await home.watch(running: scene, below: threshold)
+            watchNote = result.skipped.isEmpty ? "Your home is now watching."
+                : "Could not watch: \(result.skipped.joined(separator: ", "))"
+        } catch { watchNote = error.localizedDescription }
+        watching = home.watching
+    }
+
+    func stopWatching() async {
+        guard !demo else { return }
+        do { try await home.stopWatching(); watchNote = "Stopped." }
+        catch { watchNote = error.localizedDescription }
+        watching = home.watching
     }
 
     func update(_ battery: Battery) {

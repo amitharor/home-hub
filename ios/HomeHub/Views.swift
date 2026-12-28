@@ -27,6 +27,14 @@ struct RootView: View {
         }
         .tint(.ink)
         .task { await store.start() }
+        // A spare phone or iPad left open on a charger reads again every 15 minutes.
+        .task(id: store.stayAwake) {
+            UIApplication.shared.isIdleTimerDisabled = store.stayAwake
+            while store.stayAwake && !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(900))
+                await store.refresh()
+            }
+        }
         .onChange(of: phase) { _, new in if new == .active { Task { await store.refresh() } } }
         .onOpenURL { url in
             if let found = Hub.parse(url) { pairing = found; asking = true }
@@ -236,6 +244,26 @@ struct SettingsView: View {
             Section("Alerts") {
                 Stepper("Warn at \(store.threshold)%", value: $store.threshold, in: 5...50, step: 5)
             }
+            Section("Let your home watch") {
+                Text("Your HomePod or Apple TV checks every battery around the clock and runs a scene at \(store.threshold)% or lower.")
+                Picker("Scene to run", selection: $store.scene) {
+                    Text("Choose").tag("")
+                    ForEach(store.scenes, id: \.self) { Text($0).tag($0) }
+                }
+                Button(store.settingUp ? "Setting up" : store.watching > 0 ? "Update the automations" : "Start watching") {
+                    Task { await store.watch() }
+                }
+                .disabled(store.scene.isEmpty || store.settingUp)
+                if store.watching > 0 {
+                    Text("Watching \(store.watching) batteries")
+                    Button("Stop watching", role: .destructive) { Task { await store.stopWatching() } }
+                }
+                if !store.watchNote.isEmpty { Text(store.watchNote) }
+            }
+            Section("Spare phone or iPad") {
+                Toggle("Stay awake and keep reading", isOn: $store.stayAwake)
+                Text("Leave this app open on a charger and it reads again every 15 minutes.")
+            }
             Section("Home hub") {
                 if connected {
                     Text("Connected to \(Hub.address?.host() ?? "")")
@@ -246,7 +274,7 @@ struct SettingsView: View {
                 }
             }
             Section("Good to know") {
-                Text("Apple only lets apps read your home while they are open. Alerts are booked ahead from how fast each battery drains.")
+                Text("Apple only lets apps read your home while they are open. Levels and history update then. The automations above keep working without it.")
             }
         }
         .scrollContentBackground(.hidden)
